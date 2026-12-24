@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { ON_THE_ROAD, STOPS, type Job } from './journey'
+import { Departure } from './Departure'
 import { World } from './scene/world'
 import './App.css'
 
@@ -29,6 +30,7 @@ function App() {
 	const root = useRef<HTMLElement>(null)
 	const track = useRef<HTMLDivElement>(null)
 	const stage = useRef<HTMLCanvasElement>(null)
+	const departure = useRef<HTMLDivElement>(null)
 	const [status, setStatus] = useState<number | 'ready' | 'error'>(0)
 	const [loaded, setLoaded] = useState(0)
 	const [here, setHere] = useState(-1)
@@ -44,6 +46,7 @@ function App() {
 		const clamp = gsap.utils.clamp(0, 1)
 		let alive = true
 		let ready = false
+		let failed = false
 		let w = 0
 		let h = 0
 		let distance = 0
@@ -96,19 +99,62 @@ function App() {
 		resize.observe(stageEl)
 		resize.observe(trackEl)
 
-		let intro: gsap.core.Tween | undefined
+		// 出発前の画面。表示上の進み具合は、実際の読み込みを追いかけてなめらかに動く
+		const gate = departure.current!
+		const names = Array.from(gate.querySelectorAll('li'))
+		const load = { p: 0 }
+		const showLoad = () => {
+			gate.style.setProperty('--p', String(load.p))
+			names.forEach((el, i) => el.classList.toggle('lit', load.p >= [0.04, 0.17, 0.39, 0.62, 0.84][i]))
+		}
+		let loading: gsap.core.Tween | undefined
+		let intro: gsap.core.Timeline | undefined
+		const loadTo = (p: number, done?: () => void) => {
+			loading?.kill()
+			loading = gsap.to(load, { p, duration: calm ? 0.3 : 0.5 + (p - load.p) * 1.7, ease: 'sine.inOut', onUpdate: showLoad, onComplete: done })
+		}
+		loadTo(0.12)
+
+		const depart = () => {
+			if (!alive) return
+			setStatus('ready')
+			intro = gsap.timeline({ onComplete: () => void (gate.style.display = 'none') })
+			if (calm) {
+				intro.to(gate, { opacity: 0, duration: 0.5 })
+				return
+			}
+			// バンが走り去り、道が地平線になって開く。続けて本編のバンが左から入ってくる
+			intro
+				.to(gate.querySelector('.runner'), { x: '+=45vw', duration: 0.75, ease: 'power2.in' })
+				.to(names, { opacity: 0, y: -8, duration: 0.35, stagger: 0.06 }, 0.1)
+				.to(gate.querySelector('.line'), { scaleY: 3, backgroundColor: '#ffb27a', duration: 0.4 }, 0.45)
+				.to(gate.querySelector('.dusk'), { yPercent: -101, duration: 1.25, ease: 'power3.inOut' }, 0.75)
+				.to(gate.querySelector('.night'), { yPercent: 101, duration: 1.25, ease: 'power3.inOut' }, 0.75)
+				.to(gate.querySelector('.line'), { opacity: 0, duration: 0.5 }, 1.05)
+				.to(state, { enter: 0, duration: 2.6, ease: 'power2.out', onUpdate: draw }, 1.0)
+				.from([trackEl.querySelector('.hero h1'), trackEl.querySelector('.hero p')], { opacity: 0, x: -36, duration: 1, stagger: 0.14, ease: 'power3.out', clearProps: 'opacity,transform' }, 1.5)
+				.from(rootEl.querySelector('.dash'), { opacity: 0, duration: 0.9, clearProps: 'opacity' }, 1.9)
+		}
+
 		world
-			.build(MODEL, (r) => alive && setStatus(r))
+			.build(MODEL, (r) => {
+				// 失敗した後にも残りの画像の通知が届くので、エラー表示を上書きさせない
+				if (!alive || failed) return
+				setStatus(r)
+				loadTo(0.12 + r * 0.76)
+			})
 			.then(() => {
 				if (!alive) return
 				ready = true
-				layout()
-				setStatus('ready')
-				intro = gsap.to(state, { enter: 0, duration: calm ? 0 : 2.6, ease: 'power2.out', onUpdate: draw })
+				layout() // 見せる前に一度描き、最初のコマのもたつきを済ませる
+				loadTo(1, depart)
 			})
 			.catch((e) => {
 				console.error(e)
-				if (alive) setStatus('error')
+				if (!alive) return
+				failed = true
+				loading?.kill()
+				setStatus('error')
 			})
 
 		// Sideways trackpad swipes drive too
@@ -123,6 +169,7 @@ function App() {
 			alive = false
 			rootEl.removeEventListener('wheel', onWheel)
 			resize.disconnect()
+			loading?.kill()
 			intro?.kill()
 			tween.scrollTrigger?.kill()
 			tween.kill()
@@ -142,7 +189,7 @@ function App() {
 
 	return (
 		<main className="drive" ref={root}>
-			<div className={`view ${status === 'ready' ? 'is-ready' : ''}`}>
+			<div className="view">
 				<canvas ref={stage} role="img" aria-label="A rusty blue van crossing a desert, gaining luggage on its roof with every job" />
 				<div className="track" ref={track}>
 					<header className="hero">
@@ -210,12 +257,15 @@ function App() {
 						))}
 					</nav>
 				</footer>
+				<div hidden={status === 'error'}>
+					<Departure ref={departure} percent={typeof status === 'number' ? Math.round(status * 100) : 100} />
+				</div>
 
-				{status !== 'ready' && (
+				{status === 'error' ? (
 					<p className="status" role="status">
-						{status === 'error' ? 'The 3D scene could not be shown. Please reload the page.' : `Packing ${Math.round(status * 100)}%`}
+						The 3D scene could not be shown. Please reload the page.
 					</p>
-				)}
+				) : null}
 			</div>
 		</main>
 	)

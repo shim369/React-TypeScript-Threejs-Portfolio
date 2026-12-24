@@ -13,10 +13,7 @@
 	inset: 0;
 	width: 100%;
 	height: 100%;
-	opacity: 0;
-	transition: opacity 1.4s;
 }
-.is-ready > canvas { opacity: 1; }
 
 .track {
 	position: absolute;
@@ -128,4 +125,99 @@ h1 { font-size: min(8.4vw, 13vh); }
 	font-size: 16px;
 	text-align: center;
 }
-@media (prefers-reduced-motion: reduce) { .view > canvas { transition: none; } }
+
+/* Departure: the loading screen. The road sits on the horizon of the first scene */
+.departure {
+	--p: 0;
+	--horizon: 61.5%;
+	--van: clamp(92px, 10vw, 156px);
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+}
+.dusk, .night { position: absolute; inset-inline: 0; background: #0c1126; }
+.dusk { top: 0; height: var(--horizon); }
+.dusk::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(to top, #cf5f30, #6d2b3a 26%, #2a1a3a 56%, transparent 88%);
+	opacity: calc(var(--p) * var(--p) * 0.95);
+}
+.night { top: var(--horizon); bottom: 0; }
+.lane { position: absolute; top: var(--horizon); inset-inline: 0; }
+.line {
+	position: absolute;
+	inset: -1px 0 auto;
+	height: 2px;
+	background: #4a4a68;
+}
+.lane ol { margin: 0; padding: 0; list-style: none; }
+.lane li {
+	position: absolute;
+	top: 20px;
+	transform: translateX(-50%);
+	color: #3c4261;
+	font: 400 clamp(11px, 1.35vw, 21px) / 1.2 'Dela Gothic One', 'Arial Black', sans-serif;
+	transition: color 0.45s, text-shadow 0.45s;
+}
+.lane li::before {
+	content: '';
+	position: absolute;
+	left: 50%;
+	top: -20px;
+	width: 2px;
+	height: 11px;
+	background: currentColor;
+}
+.lane li.lit { color: #ffe0b0; text-shadow: 0 0 22px rgb(255 170 90 / 0.55); }
+
+.runner {
+	position: absolute;
+	bottom: 0;
+	left: 0;
+	width: var(--van);
+	transform: translateX(calc(3vw + var(--p) * (90vw - var(--van) - 3vw)));
+}
+.runner svg { display: block; width: 100%; overflow: visible; }
+.runner .body { fill: #2b4a70; }
+.runner .glass { fill: #0f1730; }
+.runner .tyre { fill: #080b18; }
+.runner .hub { fill: #6f7f9c; stroke: #2b3a58; stroke-width: 1; transform: rotate(calc(var(--p) * 2600deg)); }
+.runner .head { fill: #fff3d6; }
+.runner .tail { fill: #ff4a2a; }
+.runner .head, .ray { animation: ignition 0.9s steps(1) both; }
+.ray {
+	position: absolute;
+	left: 98%;
+	top: 10%;
+	width: 26vw;
+	height: 128%;
+	background: linear-gradient(to right, rgb(255 224 170 / 0.62), rgb(255 200 130 / 0.16) 45%, transparent);
+	clip-path: polygon(0 40%, 100% 0, 100% 100%, 0 45%);
+}
+@keyframes ignition {
+	0% { opacity: 0; }
+	30% { opacity: 0.8; }
+	38% { opacity: 0.1; }
+	56% { opacity: 0.9; }
+	64% { opacity: 0.3; }
+	76%, 100% { opacity: 1; }
+}
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+@media (max-aspect-ratio: 1) { .departure { --horizon: 60%; } }
+@media (max-width: 800px) {
+	/* Five names do not fit side by side, so they step down in two rows */
+	.lane li:nth-child(even) { top: 46px; }
+	.lane li:nth-child(even)::before { top: -46px; height: 36px; }
+	.lane li { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .runner .head, .ray { animation: none; } }
